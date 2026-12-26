@@ -32,13 +32,31 @@ def subindex(n: int):
 	return sub
 
 
+def _add_suffix(name: str, suffix: str):
+	"""Add a suffix to a name"""
+
+	if name.endswith('»'):
+		return f'{name[:-1]}{suffix}»'
+
+	return f'{name}{suffix}'
+
+
+def _add_prefix(name: str, prefix: str):
+	"""Add a prefix to a name"""
+
+	if name.startswith('«'):
+		return f'«{prefix}_{name[1:]}'
+
+	return f'{prefix}_{name}'
+
+
 def make_variables(prefix: str, count: int):
 	"""Generate the given number of fresh variables"""
 
 	if count == 1:  # Single variables do not take subindices
 		return prefix,
 
-	return tuple(f'{prefix}{subindex(i)}' for i in range(count))
+	return tuple(_add_suffix(prefix, subindex(i)) for i in range(count))
 
 
 def replace(iterable, index: int, elem):
@@ -331,7 +349,7 @@ class Maude2Lean:
 				name = self.symbols[op]
 
 				if total_uses[name] > 1:
-					self.symbols[op] = name + subindex(current_uses[name])
+					self.symbols[op] = _add_suffix(name, subindex(current_uses[name]))
 					current_uses[name] += 1
 
 	def _index_module(self):
@@ -394,7 +412,7 @@ class Maude2Lean:
 				label = label.replace('$', '_')
 
 			names = names_by_kind.setdefault(lhs_symbol.getRangeSort().kind(), [])
-			names.append((stmt, f'{prefix}_{label}'))
+			names.append((stmt, _add_prefix(label, prefix)))
 
 		stmt_by_kind = {}
 
@@ -410,7 +428,7 @@ class Maude2Lean:
 				if total_uses[name] > 1:
 					index = current_uses[name]
 					current_uses[name] += 1
-					name += subindex(index)
+					name = _add_suffix(name, subindex(index))
 
 				current.append((stmt, name))
 
@@ -958,7 +976,7 @@ class Maude2Lean:
 		               self._make_call(full_op_name, bvars),
 		               kind=kind_name)
 
-		return f'{relation.name}_{op_name} {args} : {self._make_chain(*premise, rhs)}'
+		return f'{_add_prefix(op_name, relation.name)} {args} : {self._make_chain(*premise, rhs)}'
 
 	def _rewritable_args(self, op: maude.Symbol):
 		"""Get the indices of the non-frozen arguments of the symbol"""
@@ -1046,25 +1064,25 @@ class Maude2Lean:
 
 		for axiom, *args in axioms:
 			if axiom == 'a':
-				yield (f'{op_name}_assoc {{a b c}}',
+				yield (f'{_add_suffix(op_name, "_assoc")} {{a b c}}',
 				       self.eqa(f'({op_call} a ({op_call} b c))',
 				                f'({op_call} ({op_call} a b) c)',
 				                kind=kind_name))
 			elif axiom == 'c':
-				yield (f'{op_name}_comm {{a b}}',
+				yield (f'{_add_suffix(op_name, "_comm")} {{a b}}',
 				       self.eqa(f'({op_call} a b)', f'({op_call} b a)', kind=kind_name))
 
 			elif axiom in 'lri':
 				if axiom != 'r':
-					yield (f'{op_name}_left_id {{a}}',
+					yield (f'{_add_suffix(op_name, "_left_id")} {{a}}',
 					       self.eqa(f'({op_call} {self._translate_term(args[0])} a)',
 					                'a', kind=kind_name))
 				if axiom != 'l':
-					yield (f'{op_name}_right_id {{a}}',
+					yield (f'{_add_suffix(op_name, "_right_id")} {{a}}',
 					       self.eqa(f'({op_call} a {self._translate_term(args[0])})',
 					                'a', kind=kind_name))
 			elif axiom == 'd':
-				yield (f'{op_name}_idem {{a}}',
+				yield (f'{_add_suffix(op_name, "_idem")} {{a}}',
 				       self.eqa(f'({op_call} ({op_call} a))',
 				                f'({op_call} a)', kind=kind_name))
 
@@ -1124,7 +1142,7 @@ class Maude2Lean:
 				             if self._is_proper_sort(mtype)
 				             and mtype.kind() not in self.native_kinds)
 
-				label = f'{name}_decl{subindex(k) if len(decls) > 1 else ""}'
+				label = _add_suffix(name, f'_decl{subindex(k) if len(decls) > 1 else ""}')
 				call = self._make_call(f'{kind_name}.{name}', variables)
 				body = self._make_chain(*condition, f'{kind_name}.has_sort {call} MSort.{self.sorts[range_sort]}')
 
@@ -1278,7 +1296,7 @@ class Maude2Lean:
 			variables = make_variables('a', op.arity())
 			for i in self._rewritable_args(op):
 				args = ' '.join(variables[:i] + variables[i+1:] + ('a', 'b'))
-				label = f'sub_{op_name}{subindex(i) if op.arity() > 1 else ""}'
+				label = _add_prefix(_add_suffix(op_name, subindex(i)) if op.arity() > 1 else op_name, 'sub')
 				lean.inductive_ctor(f'{label} {{{args}}}', f'{self._kind(op.domainKind(i))}.rw_one a b →'
 				                    f'\n\t\t{kind_name}.rw_one ' +
 				                    self._make_call(f'{kind_name}.{op_name}', replace(variables, i, 'a')) + ' ' +
@@ -1368,7 +1386,7 @@ class Maude2Lean:
 
 				for axiom, *_ in axioms:
 					if axiom != 'i':
-						simp_labels.append(f'eqa.{op_name}_{self.AXIOM_NAMES[axiom]}')
+						simp_labels.append(f'eqa.{_add_suffix(op_name, f"_{self.AXIOM_NAMES[axiom]}")}')
 
 		if simp_labels:
 			lean.print('attribute [simp]', ' '.join(simp_labels))
@@ -1390,8 +1408,8 @@ class Maude2Lean:
 		congr_labels = []
 
 		for op in filter(maude.Symbol.arity, self.symbols_kind.get(kind, ())):
-			congr_labels.append(f'eqa.eqa_{self.symbols[op]}')
-			congr_labels.append(f'eqe.eqe_{self.symbols[op]}')
+			for rel in ('eqa', 'eqe'):
+				congr_labels.append(f'{rel}.{_add_prefix(self.symbols[op], rel)}')
 
 		if congr_labels or congr_extra:
 			# Lean 4 congr attribute can only be applied to standard equality
@@ -1427,28 +1445,29 @@ class Maude2Lean:
 
 			for axiom, *_ in axioms:
 				if axiom != 'i':
-					label = f'{op_name}_{self.AXIOM_NAMES[axiom]}'
-					lean.print(f'def {label} := @eqa.{label}')
+					label = _add_suffix(op_name, f'_{self.AXIOM_NAMES[axiom]}')
+					lean.decl_abbrev(label, f'@eqa.{label}')
 
 		# Implicit membership axioms
 		for label in self.impl_mb_axioms.get(kind, ()):
-			lean.print(f'def {label} := @has_sort.{label}')
+			lean.decl_abbrev(label, f'@has_sort.{label}')
 
 		# Explicit membership axioms
 		for _, label in self.all_mbs.get(kind, ()):
-			lean.print(f'def {label} := @has_sort.{label}')
+			lean.decl_abbrev(label, f'@has_sort.{label}')
 
 		# Congruence axioms
 		for op in filter(maude.Symbol.arity, self.symbols_kind.get(kind, ())):
 			op_name = self.symbols[op]
-			lean.print(f'def eqa_{op_name} := @eqa.eqa_{op_name}')
-			lean.print(f'def eqe_{op_name} := @eqe.eqe_{op_name}')
+			for rel in ('eqa', 'eqe'):
+				rel_id = _add_prefix(op_name, rel)
+				lean.decl_abbrev(rel_id, f'@{rel}.{rel_id}')
 
 		# Equations (different if they are split)
 		prefix = '@erw_top' if kind in self.split_eqe else '@eqe'
 
 		for _, label in self.all_eqs.get(kind, ()):
-				lean.print(f'def {label} := {prefix}.{label}')
+				lean.decl_abbrev(label, f'{prefix}.{label}')
 
 
 	def _do_rw_star_lemma(self, lean: LeanWriter, ops: list[maude.Symbol], prefix='eqe.'):
@@ -1462,7 +1481,7 @@ class Maude2Lean:
 			for i in self._rewritable_args(op):
 				args = [f'{var}' if j != i else 'a b' for j, var in enumerate(variables)]
 				args = self._make_collapsed_args(op, args)
-				label = f'sub_{op_name}{subindex(i) if op.arity() > 1 else ""}'
+				label = f'sub_{_add_suffix(op_name, subindex(i)) if op.arity() > 1 else ""}'
 				rhs = self.rw_star(self._make_call(op_name, replace(variables, i, "a")),
 				                   self._make_call(op_name, replace(variables, i, "b")),
 				                   kind=self._kind(op.getRangeSort().kind()))
@@ -1542,7 +1561,7 @@ class Maude2Lean:
 		if self.opts['with-simp']:
 			for kind, info in self.native_kinds.items():
 				lean.begin_namespace(info.name)
-				lean.print(f'attribute [congr] {" ".join(f"eqe_{self.symbols[op]}" for op in info.ops)}')
+				lean.print(f'attribute [congr] {" ".join(_add_prefix(self.symbols[op], 'eqe') for op in info.ops)}')
 				lean.print(f'attribute [simp] {" ".join(eql[1] for eql in info.eqs)}')
 				lean.end_namespace()
 
@@ -1587,7 +1606,7 @@ class Maude2Lean:
 				lean.newline()
 				lean.comment('Aliases for rewrite rules')
 				for rl, label in self.all_rls.get(kind, ()):
-					lean.print(f'def {label} := @rw_one.{label}')
+					lean.decl_abbrev(label, f'@rw_one.{label}')
 
 			# Attributes (even without with-simp, since they are required for the lemmas)
 			self._do_rewriting_attrs4kind(lean, kind)
@@ -1617,7 +1636,7 @@ class Maude2Lean:
 				lean.newline()
 				lean.comment('Aliases for rewrite rules')
 				for rl, label in self.all_rls.get(kind, ()):
-					lean.print(f'def {label} := @rw_one.{label}')
+					lean.decl_abbrev(label, f'@rw_one.{label}')
 
 			# Attributes (even without with-simp, since they are required for the lemmas)
 			self._do_rewriting_attrs4kind(lean, kind)

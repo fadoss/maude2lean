@@ -14,18 +14,15 @@ CODE      = maude2lean/*.py
 dist/maude2lean: dist $(RESOURCES) $(CODE)
 	# Create temporary directory and copy the package into it
 	mkdir -p zip
-	cp -r maude2lean zip
+	cp --parents $(CODE) $(RESOURCES) zip/
 	# Create a __main__ file for the package that invokes the maude2lean one
 	echo -e 'import sys\nfrom maude2lean.__main__ import main\nsys.exit(main())' > zip/__main__.py
+	# Set timestamps to current time
 	touch -ma zip/* zip/*/*
-	# Compress that directory into a zip file
-	cd zip ; zip -q ../maude2lean.zip $(RESOURCES) $(CODE) __main__.py
+	# Compress that directory into a zipapp file
+	python -m zipapp -c -p "$(PYTHON)" zip -o $@
 	rm -rf zip
-	# Put the shebang and then the zip file into the executable bundle
-	echo '#!$(PYTHON)' > dist/maude2lean
-	cat maude2lean.zip >> dist/maude2lean
-	rm maude2lean.zip
-	chmod a+x dist/maude2lean
+	chmod a+x $@
 
 wheel:
 	pip wheel --no-deps -w dist .

@@ -117,7 +117,7 @@ def find_bool(mod: maude.Module, lean_version=3):
 
 			# All are binary operators except not
 			if op.arity() == 1 and (name == 'not_' or prec == 53):
-				translate[op] = '(¬ {})'
+				translate[op] = '(¬ {})' if lean_version == 3 else '(! {})'
 
 			elif (op.arity() == 2 and op.domainKind(1) == bool_kind
 			      and op.isAssoc() and op.hasAttr(maude.OP_COMM)):

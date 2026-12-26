@@ -1,16 +1,14 @@
 [project]
 name            = 'maude2lean'
-version         = '1.2.2'
+version         = '1.2.3'
 description     = 'Maude to Lean translator'
-license.text    = 'GPLv3'
+license         = 'GPL-3.0'
 classifiers     = [
 	'Programming Language :: Python :: 3',
 	'Intended Audience :: Science/Research',
-	'License :: OSI Approved :: GNU General Public License v3 (GPLv3)',
 	'Topic :: Scientific/Engineering',
 	'Operating System :: OS Independent',
 ]
-requires-python = '>=3.9'
 dependencies    = ['maude >= 1.2.2']
 
 [[project.authors]]

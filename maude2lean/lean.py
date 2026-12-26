@@ -93,6 +93,11 @@ class LeanWriter:
 				if line:
 					self._write(line)
 
+	def decl_abbrev(self, lhs: str, rhs: str):
+		"""Declare an abbreviation or alias"""
+
+		self._write(f'def {lhs} := {rhs}\n')
+
 	@staticmethod
 	def allowed_char(c: str, first=False):
 		"""Whether a character is allowed in a Lean identifier"""
@@ -201,3 +206,8 @@ class Lean4Writer(LeanWriter):
 		"""Constant declaration"""
 		kwd = 'opaque' if len(names) == 1 else 'opaques'
 		self._write(f'{kwd} {" ".join(names)} : {ctype}\n')
+
+	def decl_abbrev(self, lhs: str, rhs: str):
+		"""Declare an abbreviation or alias"""
+
+		self._write(f'abbrev {lhs} := {rhs}\n')
